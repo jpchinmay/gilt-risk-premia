@@ -2,12 +2,15 @@
 Reads data/panel.parquet (run data.py first). Writes reports/.
 
 Design
-- Models are refitted every December and used for the next 12 months, with two training
-  windows: expanding (all data since 1971) and rolling (the last 15 years). The rolling
-  window is there because the forward-rate relationship changed with the monetary regime.
+- Models are refitted every December and used for the next 12 months, with three training
+  windows: expanding (all data since 1971), rolling (the last 15 years) and inflation
+  targeting only (rows from October 1992). The last two are there because the forward-rate
+  relationship changed with the monetary regime.
 - A return from month t is only realised at t+12, so a model fitted at the end of month T
   only trains on rows t <= T-12. `train_rows` enforces this and test_pipeline.py checks it.
-- Every model sees exactly the same training rows and is scored on the same forecast months.
+- Every model sees exactly the same training rows (months where every feature in every set
+  exists) and is scored on the same forecast months.
+- Choices are judged on forecasts made up to 2013; forecasts made from 2014 are a holdout.
 """
 from pathlib import Path
 
@@ -35,6 +38,7 @@ TARGETS = [f"rx{n}" for n in MATS] + ["rx_avg"]
 FWD = [f"f{n}" for n in range(1, 11)]
 MACRO = ["m_rpi", "m_unemp", "m_ip"]
 US = ["us_gs1", "us_gs3", "us_gs5", "us_gs7", "us_gs10", "us_slope"]
+ALL = FWD + MACRO + US
 SETS = {"curve": FWD, "curve+macro": FWD + MACRO, "curve+macro+us": FWD + MACRO + US}
 FIRST_YEAR = 1990  # first forecast year; the training window starts in 1971
 GAMMA = 5  # risk aversion of the mean-variance investor
@@ -99,7 +103,7 @@ def models():
     }
     for tag, cols in SETS.items():
         out[f"lasso[{tag}]"] = (cols, lambda: scaled(MultiOutputRegressor(
-            LassoCV(cv=TimeSeriesSplit(5), n_alphas=30, max_iter=20000))))
+            LassoCV(cv=TimeSeriesSplit(5, gap=H), n_alphas=30, max_iter=20000))))
         out[f"rf[{tag}]"] = (cols, lambda: scaled(RandomForestRegressor(
             300, min_samples_leaf=10, max_features=0.33, random_state=0, n_jobs=1)))
         out[f"nn[{tag}]"] = (cols, lambda: NNEnsemble())
@@ -111,7 +115,8 @@ def train_rows(panel, refit_end, cols, window=None):
     realised by then, i.e. t + 12 months <= refit_end. `window` keeps only the last N months,
     or only rows from a date when it is a string."""
     cutoff = refit_end - pd.DateOffset(months=H)
-    d = panel.loc[:cutoff, cols + TARGETS].dropna()
+    need = [c for c in ALL if c in panel] + TARGETS  # same rows for every model
+    d = panel.loc[:cutoff, need].dropna()
     if isinstance(window, str):
         d = d.loc[window:]
     elif window:
@@ -124,7 +129,7 @@ def run_one(panel, cols, make, first_year, last_year, window):
     for year in range(first_year, last_year + 1):
         X, Y = train_rows(panel, pd.Timestamp(f"{year - 1}-12-31"), cols, window)
         m = make().fit(X, Y)
-        test = panel.loc[str(year), cols].dropna()
+        test = panel.loc[str(year), [c for c in ALL if c in panel]].dropna()[cols]
         if len(test):
             rows.append(pd.DataFrame(m.predict(test.values), index=test.index, columns=TARGETS))
     return pd.concat(rows)
@@ -343,6 +348,10 @@ def remedies_table(panel, fc):
     return pd.DataFrame(out)
 
 
+LABELS = {**{f"f{n}": f"{n}y forward rate" if n > 1 else "1y yield" for n in range(1, 11)},
+          "m_rpi": "RPI inflation", "m_unemp": "unemployment rate", "m_ip": "industrial production growth"}
+
+
 def importance_plot(panel, name="rf[curve+macro]", window="1992-10", refit=DESIGN_END):
     """Which inputs the design-period winner relies on: drop in in-sample R² when one input is
     shuffled (permutation importance), for the model as fitted at the end of the design period.
@@ -353,10 +362,12 @@ def importance_plot(panel, name="rf[curve+macro]", window="1992-10", refit=DESIG
     m = make().fit(X, Y)
     imp = permutation_importance(m, X, Y, scoring="r2", n_repeats=20, random_state=0)
     s = pd.Series(imp.importances_mean, index=cols).sort_values()
-    fig, ax = plt.subplots(figsize=(6, 3.6))
+    s.index = [LABELS.get(c, c) for c in s.index]
+    fig, ax = plt.subplots(figsize=(7.5, 4))
     ax.barh(s.index, s.values, height=0.6, color="#1f77b4")
     ax.set_xlabel("fall in R² when the input is shuffled")
-    ax.set_title(f"What the {name} model relies on (trained {window[:4]}-{refit[:4]})", fontsize=10)
+    ax.set_title(f"What the random forest (curve + macro) relies on\ntrained on {window[:4]}-{int(refit[:4]) - 1} returns",
+                 fontsize=10, loc="left")
     for side in ("top", "right"):
         ax.spines[side].set_visible(False)
     ax.grid(axis="x", color="#ddd", lw=0.6)

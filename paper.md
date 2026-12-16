@@ -21,11 +21,13 @@ The UK is a harder test. The gilt market went through three distinct monetary re
 - **UK macro.** ONS RPI inflation (CZBH), unemployment rate (MGSX) and industrial production (K222). Each is lagged two months to reflect publication delays, so a forecast only uses data that had been released.
 - **US yields.** FRED constant-maturity Treasury yields at 1, 3, 5, 7 and 10 years, and the 10y–1y slope.
 
-The panel has 682 months. The 1973–74 gilt crash shows up as a −88% excess return on the 15-year bond, which is the real event rather than a data error.
+The panel has 682 months. Returns are log returns throughout. The 1973–74 gilt crash shows up as a −88% log excess return on the 15-year bond (−59% as a simple return), as its zero-coupon yield rose from 11.8% to 18.6% in a year. That is the real event, not a data error.
 
 ## 3. Method
 
 **Models.** Historical mean (benchmark); Cochrane-Piazzesi OLS on f1–f5; OLS on the first three principal components of the curve (level, slope, curvature); and, for three feature sets (curve; curve + macro; curve + macro + US), a multi-output Lasso, a random forest and an ensemble of three small neural networks whose L2 penalty is picked on a separate validation block. All six maturities are forecast jointly. An equal-weight combination of the linear and tree models is also reported.
+
+**Same data for every model.** All models train on the same months: those where every feature in every set exists (from April 1971, when the unemployment series starts). The Lasso picks its penalty by time-series cross-validation with a 12-month gap between folds, so overlapping returns do not leak into the validation fold.
 
 **No look-ahead.** Models are refitted every December and used for the following twelve months. A return that starts in month t is only known at t+12, so a model fitted at the end of month T trains only on rows up to T−12. A unit test scrambles every unrealised return and checks that the forecasts do not move.
 
@@ -54,13 +56,15 @@ The panel has 682 months. The 1973–74 gilt crash shows up as a −88% excess r
 
 Within each regime the forward rates carry a strong signal, but the coefficients on f3–f5 flip sign between the pre-1992 and post-1992 samples. A regression on all years averages two different relationships into a weak one.
 
+These in-sample R² figures flatter the signal. Monthly observations of one-year returns overlap, and forward rates move slowly, so a regression fitted and scored on the same window finds more predictability than exists; in small samples this bias is well documented (Stambaugh 1999). That is one reason the out-of-sample results below are much weaker.
+
 ### 4.2 Out of sample, nothing beats the mean
 
-Over forecasts made 1990–2025 with an expanding window, every model has a negative out-of-sample R² for the average excess return, from −28% (Lasso, curve + macro) to −81% (neural network, curve + macro). The forward-rate regression scores −61%. No Clark-West statistic is significant. The rolling 15-year window is no better.
+Over forecasts made 1990–2025 with an expanding window, every model has a negative out-of-sample R² for the average excess return, from −53% (random forest, curve + macro + US) to −92% (the forward-rate regression itself). No Clark-West statistic is significant. The rolling 15-year window is no better.
 
-The ML models are better than the forward-rate regression, though. Against it, the forecast combination (Diebold-Mariano t = 2.94) and the Lasso on the curve (t = 2.45) have significantly lower squared errors. They lose to the historical mean by less.
+The ML models are better than the forward-rate regression, though. Against it, the forecast combination (Diebold-Mariano t = 3.39), the Lasso on the curve (t = 2.48) and both random forests with macro data (t = 2.25 and 2.01) have significantly lower squared errors. They lose to the historical mean by less.
 
-The damage is concentrated in 1990–2007, when the models still reflected the 1970s and 80s relationship and forecast low or negative premia through a long gilt rally. In 2022–2025 most models beat the mean, by up to 58%, but that is about four years of overlapping returns.
+The damage is concentrated in 1990–2007, when the models still reflected the 1970s and 80s relationship. The forward-rate regression forecast a negative premium in 98% of those months, −4.5% a year on average, while gilts actually earned +2.5% a year over the one-year rate. In 2022–2025 most models beat the mean, with out-of-sample R² as high as 58%, but that is about four years of overlapping returns.
 
 ### 4.3 The remedies work in the design period
 
@@ -68,15 +72,15 @@ Average excess return, forecasts made 1990–2013 (2000–2013 for the inflation
 
 | Window | Best model | OOS R², % | Clark-West t |
 |---|---|---:|---:|
-| Expanding | NN, curve + macro + US | 5.0 | 1.0 |
-| Expanding | Random forest, curve | 4.6 | 1.9 |
+| Expanding | NN, curve + macro + US | 6.0 | 1.0 |
+| Expanding | Random forest, curve | 2.1 | 1.2 |
 | Rolling 15y | NN, curve + macro + US | 10.0 | 1.6 |
 | Inflation targeting | Random forest, curve + macro | 15.4 | 2.6 |
 | Inflation targeting | Random forest, curve | 13.2 | 2.5 |
 
 Without the remedies the same models score between −22% and −146%. Most of the gain comes from the zero floor: in the design period the raw models often forecast negative premia when gilts went on to rally. Training only on inflation-targeting data helps the tree models most, which fits the regime evidence in 4.1. The forward-rate regression stays negative in every window, so the gain is specific to the non-linear models.
 
-![Permutation importance of the post-1992 random forest, fitted on data up to 2013](reports/importance.png)
+![Permutation importance of the post-1992 random forest, trained on returns starting October 1992 to December 2012 (all realised by the end of 2013)](reports/importance.png)
 
 What did the winning forest learn? Shuffling one input at a time and measuring the fall in in-sample R² shows it leans on the long end of the curve (the 10-year forward) and on all three macro series, with RPI inflation close to the top. That fits an inflation-targeting market, where the premium on long gilts moves with inflation risk. Two caveats: the forward rates are highly correlated, so their importance is split between them and any single forward looks smaller than the curve as a whole; and this is in-sample, so it describes what the model learned, not what forecasts well.
 
@@ -84,15 +88,15 @@ What did the winning forest learn? Shuffling one input at a time and measuring t
 
 | Window | Design winner | Holdout OOS R², % | Clark-West t | CER gain, bp/yr |
 |---|---|---:|---:|---:|
-| Expanding | NN, curve + macro + US | 6.5 | 1.7 | +115 |
-| Rolling 15y | NN, curve + macro + US | −3.0 | 0.0 | −77 |
+| Expanding | NN, curve + macro + US | 6.2 | 1.65 | +120 |
+| Rolling 15y | NN, curve + macro + US | −3.0 | 0.0 | −76 |
 | Inflation targeting | RF, curve + macro | −1.2 | 0.3 | −5 |
 
-The best design-period model loses to the mean in the holdout. Only the expanding-window neural network keeps a positive and borderline significant result. In the holdout the simple linear models do best: the forward-rate regression reaches 11% (expanding window, Clark-West t = 2.0), and 23% with the zero floor on a rolling window. Choosing them now, after seeing the holdout, would be exactly the data snooping this design is meant to avoid, so I report them but do not treat them as the result.
+The best design-period model loses to the mean in the holdout. Only the expanding-window neural network keeps a positive and borderline significant result. In the holdout the simple linear models do best: the forward-rate regression reaches 11% (expanding window, Clark-West t = 1.95), and 23% with the zero floor on a rolling window. Choosing them now, after seeing the holdout, would be exactly the data snooping this design is meant to avoid, so I report them but do not treat them as the result.
 
 ### 4.5 Economic value
 
-Over the design period, almost no strategy beats the mean investor after costs. The best is the expanding-window random forest on the curve, +0.2 bp a year. Over the holdout, with the expanding window, many strategies gain 100–300 bp a year (with the rolling window most still lose). That mostly reflects 2022: the mean investor held a large long gilt position into the selloff, and any model that held less did better. One bad year for one benchmark is not evidence of a durable timing skill.
+Over the design period, almost no strategy beats the mean investor after costs. The best, the expanding-window neural network, only matches it (0 bp a year). Over the holdout, with the expanding window, many strategies gain 1–3 percentage points a year (with the rolling and post-1992 windows most still lose). That mostly reflects 2022: the mean investor held a large long gilt position into the selloff, and any model that held less did better. One bad year for one benchmark is not evidence of a durable timing skill.
 
 ## 5. What this means
 
@@ -121,3 +125,4 @@ Over the design period, almost no strategy beats the mean investor after costs. 
 - Cochrane, J. H. and Piazzesi, M. (2005). Bond risk premia. *American Economic Review* 95(1).
 - Diebold, F. X. and Mariano, R. S. (1995). Comparing predictive accuracy. *Journal of Business and Economic Statistics* 13(3).
 - Rapach, D. E., Strauss, J. K. and Zhou, G. (2010). Out-of-sample equity premium prediction: combination forecasts and links to the real economy. *Review of Financial Studies* 23(2).
+- Stambaugh, R. F. (1999). Predictive regressions. *Journal of Financial Economics* 54(3).

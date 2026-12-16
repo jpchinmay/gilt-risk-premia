@@ -9,7 +9,7 @@ Out-of-sample forecasts of one-year excess returns on UK government bonds (2–1
 ## Findings
 
 - **The signal is real inside a monetary regime.** Five forward rates explain 21–35% of next-year gilt returns within each regime (pre-1992, inflation targeting, Bank of England independence), but only 5% pooled over 1971–2025, because the coefficients flip sign between regimes.
-- **Out of sample, nothing beats the historical mean over 1990–2025.** Every model, linear or ML, has a negative out-of-sample R². ML does beat the forward-rate regression (Diebold-Mariano t = 2.9 for the forecast combination).
+- **Out of sample, nothing beats the historical mean over 1990–2025.** Every model, linear or ML, has a negative out-of-sample R². ML does beat the forward-rate regression (Diebold-Mariano t = 3.4 for the forecast combination).
 - **Standard remedies plus regime-aware training work in the design period.** With negative forecasts floored at zero, forecasts shrunk halfway to the mean, and training on post-1992 data only, a random forest reaches +15.4% out-of-sample R² over 2000–2013 (Clark-West t = 2.6).
 - **What it learned:** the 10-year forward rate and inflation matter most to that forest (permutation importance, [chart](reports/importance.png)).
 - **That model fails the 2014–2025 holdout (−1.2%).** The predictability has not been stable enough across regimes to trade on.

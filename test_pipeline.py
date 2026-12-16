@@ -75,3 +75,11 @@ def test_regime_window_and_remedies():
     assert v["ct"]["m"]["a"].tolist() == [0, 4]
     assert v["shrink"]["m"]["a"].tolist() == [0, 3]
     assert v["ct+shrink"]["m"]["a"].tolist() == [1, 3]
+
+
+def test_every_model_trains_on_the_same_months():
+    p = synthetic_panel()
+    p["m_rpi"] = 1.0
+    p.loc[:"1972-12-31", "m_rpi"] = np.nan  # a macro series that starts later
+    refit = pd.Timestamp("1990-12-31")
+    assert len(train_rows(p, refit, FWD)[0]) == len(train_rows(p, refit, FWD + ["m_rpi"])[0])
