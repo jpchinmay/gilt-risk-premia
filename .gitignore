@@ -1,0 +1,7 @@
+data/raw/
+data/panel.parquet
+reports_run.log
+__pycache__/
+.pytest_cache/
+reports/cache/
+paper.html
